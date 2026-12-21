@@ -25,8 +25,13 @@
 #include <nuttx/config.h>
 
 #include <sys/types.h>
+#include <syslog.h>
 
 #include "bl618dg_board_common.h"
+
+#ifdef CONFIG_BL618DG_WDT
+#  include "bl618dg_wdt.h"
+#endif
 
 /****************************************************************************
  * Public Functions
@@ -37,14 +42,28 @@
  *
  * Description:
  *   Complete board initialization for NSH. UART0 is registered by the
- *   architecture serial hook and the ROMFS is mounted by NSH.
+ *   architecture serial hook and the ROMFS is mounted by NSH. Read the
+ *   reset cause before WDT0 registration.
  *
  * Returned Value:
- *   Zero (OK).
+ *   Zero (OK). A watchdog registration failure is logged.
  *
  ****************************************************************************/
 
 int bl618dg_bringup(void)
 {
+#ifdef CONFIG_BL618DG_WDT
+  int ret;
+#endif
+
+#ifdef CONFIG_BL618DG_WDT
+  ret = bl618dg_wdt_initialize("/dev/watchdog0");
+  if (ret < 0)
+    {
+      syslog(LOG_ERR, "ERROR: Failed to initialize watchdog driver: %d\n",
+             ret);
+    }
+#endif
+
   return OK;
 }
