@@ -33,6 +33,7 @@ set(SRCS
     bl618dg_irq_adapter.c
     bl618dg_lowputc.c
     bl618dg_serial.c
+    bl618dg_systemreset.c
     bl618dg_timerisr.c
     bl618dg_allocateheap.c)
 

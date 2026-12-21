@@ -16,6 +16,7 @@ config ARCH_CHIP_BL618DG
 	select ARCH_RV32
 	select ARCH_HAVE_FPU
 	select ARCH_HAVE_DPFPU
+	select ARCH_HAVE_RESET
 	select ARCH_RV_ISA_M
 	select ARCH_RV_ISA_A
 	select ARCH_RV_ISA_C
