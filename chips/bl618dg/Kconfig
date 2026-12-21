@@ -31,6 +31,17 @@ endchoice
 
 menu "BL618DG Peripheral Support"
 
+config BL618DG_CACHE
+	bool "OpenVela cache maintenance API"
+	default y
+	select ARCH_ICACHE
+	select ARCH_DCACHE
+	---help---
+		Expose the BL618DG instruction and data cache through the complete
+		OpenVela cache API. I-cache and D-cache are selected together because
+		the coherent-cache ABI requires both implementations. The boot path
+		continues to enable hardware caches when this option is disabled.
+
 menuconfig BL618DG_UART
 	bool "UART"
 	default y
