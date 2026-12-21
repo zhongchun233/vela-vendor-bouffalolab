@@ -28,6 +28,7 @@
 #include <syslog.h>
 
 #include "bl618dg_board_common.h"
+#include "bl618dg_systemreset.h"
 
 #ifdef CONFIG_BL618DG_WDT
 #  include "bl618dg_wdt.h"
@@ -54,6 +55,10 @@ int bl618dg_bringup(void)
 {
 #ifdef CONFIG_BL618DG_WDT
   int ret;
+#endif
+
+#ifdef CONFIG_BOARDCTL_RESET_CAUSE
+  bl618dg_reset_reason_initialize();
 #endif
 
 #ifdef CONFIG_BL618DG_WDT
