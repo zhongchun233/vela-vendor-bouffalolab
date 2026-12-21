@@ -1,4 +1,82 @@
-# BL616CL WDT 测试说明
+# BL616CL 与 BL618DG WDT 测试说明
+
+## BL618DG DK
+
+在 OpenVela 根目录执行下列命令。默认 `nsh` 保持关闭，`nsh-peripherals`
+启用 WDT0、复位原因、capture、BY_WDOG 和共用的 `mcu_wdt_test`。
+
+```bash
+vendor/bouffalolab/vela build bl618dgdk/nsh -j12
+vendor/bouffalolab/vela build bl618dgdk/nsh-peripherals -j12
+```
+
+| 功能 | 配置 | 行为 |
+|---|---|---|
+| 基础驱动 | `BL618DG_WDT` | 注册 `/dev/watchdog0`，未启用自动喂狗时保持停止 |
+| 复位原因 | `BOARDCTL_RESET_CAUSE` | 启动时读取 WDT0/AON 状态及保留记录，报告上电、看门狗、普通重启或断言复位 |
+| 超时中断 | `BL618DG_WDT_CAPTURE` | 注册回调后到期只触发中断，取消后恢复复位。关闭时不挂接 IRQ |
+| 自动喂狗 | `WATCHDOG_AUTOMONITOR` 和 `WATCHDOG_AUTOMONITOR_BY_WDOG` | 注册时启动，系统软件定时器每 1 秒喂一次，超时 3 秒 |
+| 测试命令 | `BL_MCU_PERIPHERAL_TESTS_WDT` | 依赖 WATCHDOG 和 BOARDCTL_RESET_CAUSE，可单独关闭 |
+
+### 时钟与接管
+
+- 首次初始化接管 WDT0，会停止前级固件留下的计数并清除中断状态。
+  启动看门狗时使用与 SDK wdg_reset 和 BL616CL 一致的 32K 源、32 分频，
+  标称计数频率为 1024 Hz。
+- 16 位比较值按标称计数频率向上取整，支持 1 到 63999 ms。
+  实际超时受 RC 时钟频率偏差影响。GETSTATUS 的 `timeleft` 用系统
+  tick 和上一次重装时间估算，停止时返回配置的超时值。
+- 第一次用户 START 取消自动喂狗并重新启动 WDT0。之后重复 START 返回
+  EBUSY。运行中设置合法超时会重新计时，非法值返回 ERANGE 并保留原设置。
+  STOP 停硬件，关闭 fd 或任务退出不会替代 STOP，也不会恢复自动喂狗。
+  自动喂狗只能反映系统定时回调是否运行，不能判断应用是否卡死。
+- capture 回调在中断上下文执行，不能睡眠。替换或取消回调不会喂狗。
+  硬件状态和回调由所有 fd 共享，关闭 fd 不会注销回调。退出前必须用
+  `WDIOC_CAPTURE` 传入 NULL 回调，按需显式 STOP。异常退出时若仍处于
+  capture 模式，不能指望到期自动复位。不要使用随任务退出而失效的回调。
+- WDT0 的中断与复位使用同一比较点，不能提供独立的 pretimeout。本配置
+  不使用 WDT1、窗口模式、BY_CAPTURE 或外设 timer/oneshot 喂狗后端。
+
+### 实板验证顺序
+
+串口 2000000 baud，保留固件标识、启动日志和 NSH 输出。先检查
+`ls /dev` 有 `watchdog0`。每次重启后等到新的 NSH 提示符再查询复位原因。
+带 `-s` 的查询不会再布防。不要用人工复位代替硬件超时。
+
+```text
+mcu_wdt_test -c 005 -t 3000 -p 5000
+# 自动重启后
+mcu_wdt_test -c 005 -s
+mcu_wdt_test -c 002 -t 1000 -p 5000 -i 250 -v
+mcu_wdt_test -c 003 -t 1000
+mcu_wdt_test -c 004 -t 1000
+mcu_wdt_test -c 001 -t 1000
+# 自动重启后
+mcu_wdt_test -c 001 -s
+```
+
+005 必须在用户接管前运行。先等待超过硬件超时的 5 秒，接管后停喂应复位。
+002、003、004 默认应返回 NSH，STOP 后再观察至少一个超时窗口。004 应看到
+两个回调各触发一次，替换与注销时剩余时间不增加。
+每次 WDT0 超时复位后都要读到 `SYS_RWDT`。AON 看门狗到期也映射为
+`SYS_RWDT`，由 AON 状态位独立识别。AON 看门狗超时需要单独的实板场景，
+本节的 WDT0 命令不会启动 AON 看门狗。
+
+使用 DG 的 `nsh-peripherals` 镜像验证软件复位：
+
+```text
+reboot
+# 重启后
+resetcause
+```
+
+查询应得到 `cpu_soft_reset(reboot)`。
+断言触发重启后，`resetcause` 应显示 `cpu_soft_reset(assert)`。
+没有匹配的复位记录或看门狗状态时，与 CL 一样归类为上电复位。
+
+以下 BL616CL 记录只对应 CL 板卡。
+
+# BL616CL 实板记录
 
 ## 背景与目标
 

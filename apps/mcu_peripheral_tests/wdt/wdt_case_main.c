@@ -42,7 +42,7 @@
 #define DEFAULT_TIMEOUT_MS     3000
 #define DEFAULT_PINGTIME_MS    9000
 #define DEFAULT_PINGDELAY_MS   1000
-#define BL616CL_WDT_MAXTIMEOUT 63999
+#define WDT_MAXTIMEOUT         63999
 #define CASE003_MIN_TIMEOUT_MS 100
 
 /* Safety guard for case 001: if the device fails to reset, give up after
@@ -62,7 +62,7 @@ struct app_config_s
   uint32_t timeout;   /* Watchdog timeout in milliseconds */
   uint32_t pingtime;  /* Total feeding duration for case 002 (ms) */
   uint32_t pingdelay; /* Interval between feeds for case 002 (ms) */
-  bool status_only;   /* Case 001: only report previous reset cause */
+  bool status_only;   /* Cases 001/005: report the previous reset cause */
   bool verbose;
 };
 
@@ -81,7 +81,7 @@ static int run_case_004(const struct app_config_s *cfg);
 static int run_case_005(const struct app_config_s *cfg);
 static int run_selected_cases(const struct app_config_s *cfg);
 
-#ifdef CONFIG_BL616CL_WDT_CAPTURE
+#if defined(CONFIG_BL616CL_WDT_CAPTURE) || defined(CONFIG_BL618DG_WDT_CAPTURE)
 static volatile unsigned int g_capture_count[2];
 
 static int capture_callback_0(int irq, void *context, void *arg)
@@ -111,7 +111,7 @@ static void print_usage(const char *progname)
 {
   printf("Usage: %s [options]\n", progname);
   printf("Options:\n");
-  printf("  -c <id>    Case id: 001..005, all (default: all)\n");
+  printf("  -c <id>    Select a test case (default: all)\n");
   printf("             001: timeout reset "
          "(two-stage, reboots the device)\n");
   printf("             002: periodic keepalive, no reset\n");
@@ -128,7 +128,7 @@ static void print_usage(const char *progname)
          DEFAULT_PINGTIME_MS);
   printf("  -i <ms>    Case 002 feed interval in ms (default: %d)\n",
          DEFAULT_PINGDELAY_MS);
-  printf("  -s         Case 001: only report previous reset cause, "
+  printf("  -s         Cases 001/005: only report previous reset cause, "
          "do NOT\n");
   printf("             arm the watchdog (non-destructive confirmation)\n");
   printf("  -v         Verbose output\n");
@@ -449,7 +449,7 @@ static int run_case_003(const struct app_config_s *cfg)
     }
 
   errno = 0;
-  ret = ioctl(fd, WDIOC_SETTIMEOUT, BL616CL_WDT_MAXTIMEOUT + 1);
+  ret = ioctl(fd, WDIOC_SETTIMEOUT, WDT_MAXTIMEOUT + 1);
   if (ret >= 0 || errno != ERANGE)
     {
       printf("  FAIL: oversized timeout ret=%d errno=%d, expected ERANGE\n",
@@ -459,7 +459,7 @@ static int run_case_003(const struct app_config_s *cfg)
     }
 
   if (ioctl(fd, WDIOC_SETTIMEOUT, 1) < 0 ||
-      ioctl(fd, WDIOC_SETTIMEOUT, BL616CL_WDT_MAXTIMEOUT) < 0)
+      ioctl(fd, WDIOC_SETTIMEOUT, WDT_MAXTIMEOUT) < 0)
     {
       printf("  FAIL: valid timeout boundary errno=%d\n", errno);
       ret = -errno;
@@ -490,7 +490,7 @@ static int run_case_003(const struct app_config_s *cfg)
 
   usleep(50000);
 
-  alternate_timeout = cfg->timeout == BL616CL_WDT_MAXTIMEOUT ?
+  alternate_timeout = cfg->timeout == WDT_MAXTIMEOUT ?
                       cfg->timeout - 1 : cfg->timeout + 1;
   ret = ioctl(fd, WDIOC_SETTIMEOUT, alternate_timeout);
   if (ret < 0)
@@ -624,7 +624,7 @@ fail:
 
 static int run_case_004(const struct app_config_s *cfg)
 {
-#ifdef CONFIG_BL616CL_WDT_CAPTURE
+#if defined(CONFIG_BL616CL_WDT_CAPTURE) || defined(CONFIG_BL618DG_WDT_CAPTURE)
   struct watchdog_capture_s capture;
   struct watchdog_status_s status;
   uint32_t timeleft;
@@ -787,7 +787,7 @@ cleanup:
   close(fd);
   return ret;
 #else
-  printf("[WDT-004] SKIP: BL616CL_WDT_CAPTURE is disabled\n\n");
+  printf("[WDT-004] SKIP: watchdog capture is disabled\n\n");
   return -ENOTSUP;
 #endif
 }
@@ -1006,10 +1006,10 @@ int main(int argc, char *argv[])
       return ERROR;
     }
 
-  if (cfg.timeout < 1 || cfg.timeout > BL616CL_WDT_MAXTIMEOUT)
+  if (cfg.timeout < 1 || cfg.timeout > WDT_MAXTIMEOUT)
     {
       printf("Invalid timeout: %lu (1..%d ms)\n",
-             (unsigned long)cfg.timeout, BL616CL_WDT_MAXTIMEOUT);
+             (unsigned long)cfg.timeout, WDT_MAXTIMEOUT);
       return ERROR;
     }
 
